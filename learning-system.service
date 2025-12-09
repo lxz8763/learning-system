@@ -1,0 +1,19 @@
+# Systemd 服务配置文件
+# 用于在 Linux 服务器上作为系统服务运行后端
+# 文件位置: /etc/systemd/system/learning-system.service
+
+[Unit]
+Description=Learning System Backend
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/home/user/system_app/backend
+Environment="PATH=/home/user/system_app/backend/venv/bin"
+ExecStart=/home/user/system_app/backend/venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: learning-system-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:////app/data/learning_system.db
+      - SECRET_KEY=${SECRET_KEY:-your-secret-key-please-change-in-production}
+      - DEBUG=False
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL}
+      - SILICONFLOW_API_KEY=${SILICONFLOW_API_KEY}
+      - AZURE_SPEECH_KEY=${AZURE_SPEECH_KEY}
+      - AZURE_SPEECH_REGION=${AZURE_SPEECH_REGION:-eastasia}
+    volumes:
+      - ./backend/learning_system.db:/app/data/learning_system.db
+      - backend-static:/app/static
+      - backend-uploads:/app/uploads
+    networks:
+      - learning-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: learning-system-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - learning-network
+
+volumes:
+  backend-static:
+  backend-uploads:
+
+networks:
+  learning-network:
+    driver: bridge

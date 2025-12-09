@@ -1,0 +1,36 @@
+# FastAPI 后端项目
+# 大学生个性化智能学习系统
+
+# 核心框架
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# 数据库
+sqlalchemy==2.0.23
+alembic==1.12.1
+
+# 数据验证
+pydantic==2.5.2
+pydantic-settings==2.1.0
+email-validator==2.1.0
+
+# 安全认证
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+
+# HTTP 客户端（用于调用 AI API）
+httpx==0.25.2
+
+# Redis（可选，用于缓存）
+redis==5.0.1
+
+# 工具库
+python-dotenv==1.0.0
+
+# 数据处理
+pandas==2.1.3
+numpy==1.26.2
+
+# 机器学习（可选，用于学习行为预测）
+scikit-learn==1.3.2

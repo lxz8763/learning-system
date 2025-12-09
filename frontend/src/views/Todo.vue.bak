@@ -1,0 +1,520 @@
+<template>
+  <div class="todo-page">
+    <!-- 页面头部 -->
+    <div class="page-header">
+      <h2 class="page-title">📝 计划本</h2>
+      <div class="header-actions">
+        <el-date-picker
+          v-model="selectedDate"
+          type="date"
+          placeholder="选择日期"
+          format="MM月DD日"
+          value-format="YYYY-MM-DD"
+          :clearable="false"
+          size="default"
+          @change="fetchTodos"
+        />
+        <el-button type="primary" @click="showAddDialog = true">
+          <el-icon><Plus /></el-icon> 添加任务
+        </el-button>
+      </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <el-row :gutter="16" class="stats-cards">
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon total">📋</div>
+          <div class="stat-info">
+            <div class="stat-value">{{ stats.today_total }}</div>
+            <div class="stat-label">今日任务</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon done">✅</div>
+          <div class="stat-info">
+            <div class="stat-value">{{ stats.today_completed }}</div>
+            <div class="stat-label">已完成</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon pending">⏳</div>
+          <div class="stat-info">
+            <div class="stat-value">{{ stats.today_pending }}</div>
+            <div class="stat-label">待完成</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="stat-card">
+          <div class="stat-icon all">📌</div>
+          <div class="stat-info">
+            <div class="stat-value">{{ stats.all_pending }}</div>
+            <div class="stat-label">所有待办</div>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <!-- 筛选栏 -->
+    <div class="filter-bar">
+      <el-radio-group v-model="filterStatus" size="default">
+        <el-radio-button value="all">全部</el-radio-button>
+        <el-radio-button value="pending">待完成</el-radio-button>
+        <el-radio-button value="completed">已完成</el-radio-button>
+      </el-radio-group>
+      <el-checkbox v-model="showAllDates" @change="fetchTodos">显示所有日期</el-checkbox>
+    </div>
+
+    <!-- 待办列表 -->
+    <div class="todo-list-container">
+      <el-empty v-if="filteredTodos.length === 0" description="暂无待办事项" />
+      
+      <TransitionGroup name="todo" tag="div" class="todo-list">
+        <div 
+          v-for="todo in filteredTodos" 
+          :key="todo.id" 
+          class="todo-item"
+          :class="{ 
+            completed: todo.is_completed,
+            ['priority-' + todo.priority]: true
+          }"
+        >
+          <!-- 优先级标识 -->
+          <div class="priority-bar" :class="'level-' + todo.priority"></div>
+          
+          <!-- 复选框 -->
+          <el-checkbox
+            :model-value="todo.is_completed"
+            @change="(val) => handleToggle(todo, val)"
+            size="large"
+          />
+          
+          <!-- 内容区 -->
+          <div class="todo-content">
+            <span class="content-text">{{ todo.content }}</span>
+            <div class="todo-meta">
+              <el-tag 
+                v-if="todo.priority > 0" 
+                :type="priorityConfig[todo.priority].type"
+                size="small"
+              >
+                {{ priorityConfig[todo.priority].label }}
+              </el-tag>
+              <span class="date-text">{{ formatDate(todo.date) }}</span>
+            </div>
+          </div>
+          
+          <!-- 操作按钮 -->
+          <div class="todo-actions">
+            <el-dropdown trigger="click">
+              <el-button text circle>
+                <el-icon><MoreFilled /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="editTodo(todo)">
+                    <el-icon><Edit /></el-icon> 编辑
+                  </el-dropdown-item>
+                  <el-dropdown-item divided @click="handleDelete(todo.id)">
+                    <el-icon color="#f56c6c"><Delete /></el-icon> 
+                    <span style="color: #f56c6c">删除</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </div>
+      </TransitionGroup>
+    </div>
+
+    <!-- 添加/编辑对话框 -->
+    <el-dialog
+      v-model="showAddDialog"
+      :title="editingTodo ? '编辑任务' : '添加任务'"
+      width="500px"
+      @closed="resetForm"
+    >
+      <el-form :model="todoForm" label-position="top">
+        <el-form-item label="任务内容" required>
+          <el-input
+            v-model="todoForm.content"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入任务内容..."
+            maxlength="200"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item label="优先级">
+          <el-radio-group v-model="todoForm.priority">
+            <el-radio :value="0">
+              <span class="priority-option">🔵 普通</span>
+            </el-radio>
+            <el-radio :value="1">
+              <span class="priority-option">🟡 重要</span>
+            </el-radio>
+            <el-radio :value="2">
+              <span class="priority-option">🔴 紧急</span>
+            </el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showAddDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmit" :loading="submitting">
+          {{ editingTodo ? '保存' : '添加' }}
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, MoreFilled, Edit, Delete } from '@element-plus/icons-vue'
+import { learningApi } from '@/api/learning'
+
+// 优先级配置
+const priorityConfig = {
+  0: { label: '普通', type: 'info' },
+  1: { label: '重要', type: 'warning' },
+  2: { label: '紧急', type: 'danger' }
+}
+
+// 状态
+const todos = ref([])
+const stats = reactive({
+  today_total: 0,
+  today_completed: 0,
+  today_pending: 0,
+  all_pending: 0
+})
+const selectedDate = ref(new Date().toISOString().slice(0, 10))
+const filterStatus = ref('all')
+const showAllDates = ref(false)
+const showAddDialog = ref(false)
+const submitting = ref(false)
+const editingTodo = ref(null)
+
+const todoForm = reactive({
+  content: '',
+  priority: 0
+})
+
+// 筛选后的待办列表
+const filteredTodos = computed(() => {
+  let result = todos.value
+  
+  if (filterStatus.value === 'pending') {
+    result = result.filter(t => !t.is_completed)
+  } else if (filterStatus.value === 'completed') {
+    result = result.filter(t => t.is_completed)
+  }
+  
+  return result
+})
+
+// 格式化日期
+const formatDate = (dateStr) => {
+  const date = new Date(dateStr)
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  
+  if (date.toDateString() === today.toDateString()) {
+    return '今天'
+  } else if (date.toDateString() === yesterday.toDateString()) {
+    return '昨天'
+  } else {
+    return `${date.getMonth() + 1}月${date.getDate()}日`
+  }
+}
+
+// 获取待办列表
+const fetchTodos = async () => {
+  try {
+    const queryDate = showAllDates.value ? null : selectedDate.value
+    todos.value = await learningApi.getTodos(queryDate, showAllDates.value)
+  } catch (error) {
+    console.error('获取待办失败', error)
+  }
+}
+
+// 获取统计
+const fetchStats = async () => {
+  try {
+    const data = await learningApi.getTodoStats()
+    Object.assign(stats, data)
+  } catch (error) {
+    console.error('获取统计失败', error)
+  }
+}
+
+// 切换完成状态
+const handleToggle = async (todo, completed) => {
+  try {
+    await learningApi.updateTodo(todo.id, { is_completed: completed })
+    todo.is_completed = completed
+    fetchStats()
+    ElMessage.success(completed ? '任务已完成！' : '已取消完成')
+  } catch (error) {
+    ElMessage.error('操作失败')
+  }
+}
+
+// 编辑待办
+const editTodo = (todo) => {
+  editingTodo.value = todo
+  todoForm.content = todo.content
+  todoForm.priority = todo.priority
+  showAddDialog.value = true
+}
+
+// 删除待办
+const handleDelete = async (id) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这个任务吗？', '提示', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    await learningApi.deleteTodo(id)
+    todos.value = todos.value.filter(t => t.id !== id)
+    fetchStats()
+    ElMessage.success('删除成功')
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+// 提交表单
+const handleSubmit = async () => {
+  if (!todoForm.content.trim()) {
+    ElMessage.warning('请输入任务内容')
+    return
+  }
+  
+  submitting.value = true
+  try {
+    if (editingTodo.value) {
+      // 编辑
+      await learningApi.updateTodo(editingTodo.value.id, {
+        content: todoForm.content,
+        priority: todoForm.priority
+      })
+      Object.assign(editingTodo.value, todoForm)
+      ElMessage.success('保存成功')
+    } else {
+      // 新建
+      const newTodo = await learningApi.createTodo({
+        content: todoForm.content,
+        priority: todoForm.priority
+      })
+      todos.value.unshift(newTodo)
+      ElMessage.success('添加成功')
+    }
+    showAddDialog.value = false
+    fetchStats()
+  } catch (error) {
+    ElMessage.error('操作失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+// 重置表单
+const resetForm = () => {
+  editingTodo.value = null
+  todoForm.content = ''
+  todoForm.priority = 0
+}
+
+onMounted(() => {
+  fetchTodos()
+  fetchStats()
+})
+</script>
+
+<style lang="scss" scoped>
+.todo-page {
+  padding: 20px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  
+  .page-title {
+    margin: 0;
+    font-size: 24px;
+  }
+  
+  .header-actions {
+    display: flex;
+    gap: 12px;
+  }
+}
+
+.stats-cards {
+  margin-bottom: 24px;
+  
+  .stat-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    
+    .stat-icon {
+      width: 50px;
+      height: 50px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      
+      &.total { background: #e8f4ff; }
+      &.done { background: #e8fff0; }
+      &.pending { background: #fff8e8; }
+      &.all { background: #ffe8f0; }
+    }
+    
+    .stat-info {
+      .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: #333;
+      }
+      
+      .stat-label {
+        font-size: 13px;
+        color: #999;
+      }
+    }
+  }
+}
+
+.filter-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.todo-list-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.todo-list {
+  .todo-item {
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    background: #f9fafb;
+    border-left: 4px solid transparent;
+    transition: all 0.3s;
+    
+    &:hover {
+      background: #f3f4f6;
+      
+      .todo-actions {
+        opacity: 1;
+      }
+    }
+    
+    &.completed {
+      background: #f0fdf4;
+      
+      .content-text {
+        text-decoration: line-through;
+        color: #9ca3af;
+      }
+    }
+    
+    &.priority-1 {
+      border-left-color: #f59e0b;
+    }
+    
+    &.priority-2 {
+      border-left-color: #ef4444;
+    }
+    
+    .priority-bar {
+      display: none;
+    }
+    
+    .todo-content {
+      flex: 1;
+      margin-left: 12px;
+      
+      .content-text {
+        font-size: 15px;
+        color: #333;
+        display: block;
+        margin-bottom: 6px;
+      }
+      
+      .todo-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        
+        .date-text {
+          font-size: 12px;
+          color: #9ca3af;
+        }
+      }
+    }
+    
+    .todo-actions {
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+  }
+}
+
+.priority-option {
+  font-size: 14px;
+}
+
+// 动画
+.todo-enter-active,
+.todo-leave-active {
+  transition: all 0.3s ease;
+}
+
+.todo-enter-from {
+  opacity: 0;
+  transform: translateX(-20px);
+}
+
+.todo-leave-to {
+  opacity: 0;
+  transform: translateX(20px);
+}
+</style>
